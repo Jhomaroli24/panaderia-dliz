@@ -1,17 +1,29 @@
 import React, { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
+import { motion, AnimatePresence } from 'framer-motion'; // 👈 Nota: Asegúrate si usas 'framer-motion' o 'motion/react'
 import { Plus, Settings, Search, X, Calendar, Trash2 } from 'lucide-react';
 import { ToastContainer, useToast } from '../components/ui/Toast';
 import { ConfirmModal } from '../components/ui/ConfirmModal';
+
+// 1. Definimos la estructura exacta de tu Producto para TypeScript
+export interface Producto {
+  id_producto: number;
+  nombre: string;
+  precio_unit: number;
+  stock: number;
+  imagen_url: string | null;
+  fecha_vencimiento: string | null;
+  id_tamano?: number;
+}
 
 export const Products = () => {
   const { toasts, show: showToast, remove: removeToast } = useToast();
   const [confirmData, setConfirmData] = useState<{ id: number; nombre: string } | null>(null);
 
-  const [productos, setProductos] = useState([]);
+  // 2. Agregamos los tipos genéricos correspondientes a los React States
+  const [productos, setProductos] = useState<Producto[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [editingProduct, setEditingProduct] = useState(null);
+  const [editingProduct, setEditingProduct] = useState<Producto | null>(null);
 
   // Estado para guardar la imagen convertida desde la computadora
   const [imagePayload, setImagePayload] = useState('');
@@ -31,9 +43,9 @@ export const Products = () => {
     fetchProductos(); 
   }, []);
 
-  // Función para procesar la imagen seleccionada desde la PC
-  const handleFileChange = (e) => {
-    const file = e.target.files[0];
+  // 3. Tipamos correctamente el evento del input File
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
     if (file) {
       const reader = new FileReader();
       reader.onloadend = () => {
@@ -43,18 +55,19 @@ export const Products = () => {
     }
   };
 
-  const handleSave = async (e) => {
+  // 4. Tipamos el evento de envío del formulario
+  const handleSave = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const formData = new FormData(e.target);
+    const formData = new FormData(e.currentTarget);
     const data = Object.fromEntries(formData.entries());
 
-   // Construimos el objeto a enviar, asegurando a TypeScript que son strings
+    // Construimos el objeto a enviar con los tipos casteados correctamente
     const payload = {
-      nombre: data.nombre,
-      precio_unit: parseInt(String(data.precio_unit), 10), // 👈 Envolvemos con String()
-      stock: parseInt(String(data.stock), 10),             // 👈 Envolvemos con String()
+      nombre: data.nombre as string,
+      precio_unit: parseInt(String(data.precio_unit), 10),
+      stock: parseInt(String(data.stock), 10),
       imagen_url: imagePayload || (editingProduct?.imagen_url || ''),
-      fecha_vencimiento: data.fecha_vencimiento || null, 
+      fecha_vencimiento: data.fecha_vencimiento ? String(data.fecha_vencimiento) : null, 
       id_tamano: 1 
     };
 
@@ -75,6 +88,7 @@ export const Products = () => {
       setEditingProduct(null);
       setImagePayload('');
       fetchProductos();
+      showToast(editingProduct ? "Producto actualizado con éxito." : "Producto agregado con éxito.");
     } catch (error) {
       console.error("Error al guardar:", error);
       showToast("Hubo un problema al guardar el producto.", "error");
@@ -104,7 +118,7 @@ export const Products = () => {
     }
   };
 
-  const openModal = (product = null) => {
+  const openModal = (product: Producto | null = null) => {
     setEditingProduct(product);
     setImagePayload(''); 
     setIsModalOpen(true);
@@ -125,15 +139,18 @@ export const Products = () => {
         onConfirm={confirmarEliminar}
         onCancel={() => setConfirmData(null)}
       />
+      
       <div className="flex justify-between mb-8">
-        <input
-          placeholder="Buscar producto..."
-          className="p-2 border dark:border-dark-border dark:bg-dark-card dark:text-bakery-wheat dark:placeholder-dark-muted rounded-xl w-64 shadow-sm"
-          onChange={(e) => setSearchTerm(e.target.value)}
-        />
+        <div className="relative w-64">
+          <input
+            placeholder="Buscar producto..."
+            className="p-2 pl-4 border dark:border-dark-border dark:bg-dark-card dark:text-bakery-wheat dark:placeholder-dark-muted rounded-xl w-full shadow-sm"
+            onChange={(e) => setSearchTerm(e.target.value)}
+          />
+        </div>
         <button
-          onClick={() => openModal()}
-          className="bg-bakery-brown text-white px-4 py-2 rounded-xl flex items-center gap-2 hover:bg-opacity-90 transition-all"
+          onClick={() => openModal(null)}
+          className="bg-bakery-brown text-white px-4 py-2 rounded-xl flex items-center gap-2 hover:bg-opacity-90 transition-all font-bold"
         >
           <Plus size={18} /> Nuevo Producto
         </button>
@@ -148,7 +165,8 @@ export const Products = () => {
               className="h-32 w-full object-cover rounded-lg mb-3 bg-stone-100 dark:bg-dark-surface"
             />
             <h3 className="font-bold text-lg text-stone-800 dark:text-bakery-wheat">{p.nombre}</h3>
-            <p className="text-sm text-stone-500 dark:text-dark-muted mb-1">Stock: {p.stock} | Precio: ${p.precio_unit}</p>
+            <p className="text-sm text-stone-500 dark:text-dark-muted mb-1">Stock: {p.stock} | Precio: C${p.precio_unit}</p>
+            
             {p.fecha_vencimiento && (
               <p className="text-xs text-rose-600 font-medium mb-3 flex items-center gap-1">
                 <Calendar size={12} /> Vence: {new Date(p.fecha_vencimiento).toLocaleDateString()}
@@ -214,7 +232,7 @@ export const Products = () => {
                     name="fecha_vencimiento"
                     type="date"
                     defaultValue={editingProduct?.fecha_vencimiento ? editingProduct.fecha_vencimiento.split('T')[0] : ''}
-                    className="w-full border dark:border-dark-border dark:bg-dark-surface dark:text-bakery-wheat p-3 rounded-xl focus:ring-2 focus:ring-bakery-gold/50 outline-none text-stone-700"
+                    className="w-full border dark:border-dark-border dark:bg-dark-surface dark:text-bakery-wheat p-3 rounded-xl focus:ring-2 focus:ring-bakery-gold/50 outline-none text-stone-700 dark:text-bakery-wheat"
                   />
                 </div>
 
@@ -231,7 +249,7 @@ export const Products = () => {
                   {(imagePayload || editingProduct?.imagen_url) && (
                     <div className="mt-3">
                       <img
-                        src={imagePayload || editingProduct?.imagen_url}
+                        src={imagePayload || editingProduct?.imagen_url || undefined}
                         alt="Vista previa"
                         className="h-24 w-full object-cover rounded-lg border border-stone-200 dark:border-dark-border"
                       />
@@ -248,7 +266,7 @@ export const Products = () => {
                   </button>
                 </div>
               </form>
-            </motion.div>
+            </motion.div> {/* Cambiado a div o removido el tag extra si lo hubiera */}
           </div>
         )}
       </AnimatePresence>

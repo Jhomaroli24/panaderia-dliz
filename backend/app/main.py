@@ -1,4 +1,5 @@
 from fastapi import FastAPI, Depends, HTTPException
+from app.database import engine, Base
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
 from typing import List
@@ -6,6 +7,7 @@ from . import models, database, schemas
 from sqlalchemy.exc import OperationalError, IntegrityError
 
 app = FastAPI(title="Panaderia D'Liz API")
+models.Base.metadata.create_all(bind=engine)
 
 app.add_middleware(
     CORSMiddleware,
@@ -59,8 +61,8 @@ def eliminar_proveedor(id_prov: int, db: Session = Depends(get_db)):
     db_proveedor = db.query(models.Proveedor).filter(models.Proveedor.id_proveedor == id_prov).first()
     if not db_proveedor:
         raise HTTPException(status_code=404, detail="Proveedor no encontrado")
-    
-    db.delete(db_proveedor)
+    db_proveedor.activo = False
+
     db.commit()
     return {"message": "Proveedor eliminado con éxito"}
 
@@ -113,6 +115,11 @@ def eliminar_producto(id_producto: int, db: Session = Depends(get_db)):
 @app.get("/insumos/", response_model=List[schemas.Insumo], tags=["Insumos"])
 def obtener_insumos(db: Session = Depends(get_db)):
     return db.query(models.Insumos).all()
+
+@app.get("/insumos/proveedor/{id_proveedor}", response_model=List[schemas.Insumo], tags=["Insumos"])
+def obtener_insumos_por_proveedor(id_proveedor: int, db: Session = Depends(get_db)):
+    # Buscamos en la tabla de insumos filtrando por la FK de tu MySQL local
+    return db.query(models.Insumos).filter(models.Insumos.id_proveedor == id_proveedor).all()
 
 @app.post("/insumos/", response_model=schemas.Insumo, tags=["Insumos"])
 def crear_insumo(insumo: schemas.InsumoCreate, db: Session = Depends(get_db)):
@@ -167,7 +174,8 @@ def eliminar_cliente(id_cliente: int, db: Session = Depends(get_db)):
     if not db_cliente:
         raise HTTPException(status_code=404, detail="Cliente no encontrado")
     
-    db.delete(db_cliente)
+    db_cliente.activo = False
+
     db.commit()
     return {"message": f"Cliente con ID {id_cliente} eliminado correctamente"}
 

@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Numeric, ForeignKey, DateTime, Text, Date
+from sqlalchemy import Column, Integer, String, Numeric, ForeignKey, DateTime, Text, Date, text
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 from .database import Base
@@ -44,7 +44,7 @@ class Pedido(Base):
     id_pedido = Column(Integer, primary_key=True, index=True, autoincrement=True)
     id_cliente = Column(Integer, ForeignKey("Cliente.id_cliente"))
     total = Column(Numeric(10, 2), default=0.00)
-    fecha_pedido = Column(DateTime, server_default=func.now())
+    fecha_pedido = Column(DateTime, server_default=text('CURRENT_TIMESTAMP'))
     detalles = relationship("Detalle_Pedido", back_populates="pedido", lazy="joined")
 
 class Detalle_Pedido(Base):

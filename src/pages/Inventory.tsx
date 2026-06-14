@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Truck, Search, X, PackagePlus } from 'lucide-react';
+import { Truck, Search, X, PackagePlus, Pencil } from 'lucide-react'; // 👈 Importamos Pencil
 import { ToastContainer, useToast } from '../components/ui/Toast';
 
 // Interfaces para el tipado de los datos reales de SQL Server
@@ -27,12 +27,19 @@ export const Inventory = () => {
   // Estados de control de la UI
   const [searchTerm, setSearchTerm] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isEditModalOpen, setIsEditModalOpen] = useState(false); // 👈 Nuevo modal de edición
   const [loading, setLoading] = useState(true);
 
   // Estados para capturar los datos del formulario de reabastecimiento
-  const [selectedProveedor, setSelectedProveedor] = useState(''); // <-- Nuevo estado para el proveedor
+  const [selectedProveedor, setSelectedProveedor] = useState('');
   const [selectedInsumo, setSelectedInsumo] = useState('');
   const [cantidadSugerida, setCantidadSugerida] = useState('');
+
+  // 👈 NUEVOS ESTADOS PARA EDICIÓN DIRECTA
+  const [editingInsumoId, setEditingInsumoId] = useState<number | null>(null);
+  const [editNombre, setEditNombre] = useState('');
+  const [editCantidad, setEditCantidad] = useState('');
+  const [editProveedorId, setEditProveedorId] = useState('');
 
   // Cargar datos reales automáticamente al abrir la pantalla
   useEffect(() => {
@@ -69,27 +76,64 @@ export const Inventory = () => {
     }
   };
 
+  // Función para activar el modo edición al dar click en el lápiz
+  const handleOpenEditModal = (insumo: Insumo) => {
+    setEditingInsumoId(insumo.id_insumos);
+    setEditNombre(insumo.nombre);
+    setEditCantidad(insumo.cantidad.toString());
+    setEditProveedorId(insumo.id_proveedor.toString());
+    setIsEditModalOpen(true);
+  };
+
+  // Funcionalidad para guardar cambios en el backend mediante PUT
+  const handleGuardarEdicion = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingInsumoId || !editNombre || !editCantidad || !editProveedorId) return;
+
+    try {
+      const payload = {
+        nombre: editNombre,
+        cantidad: parseFloat(editCantidad),
+        id_proveedor: parseInt(editProveedorId)
+      };
+
+      const res = await fetch(`http://localhost:8000/insumos/${editingInsumoId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+
+      if (!res.ok) throw new Error("Error al editar el insumo");
+
+      showToast("Insumo modificado con éxito.");
+      setIsEditModalOpen(false);
+      setEditingInsumoId(null);
+      cargarDatos(); // Recargar la tabla
+    } catch (error) {
+      console.error("Error:", error);
+      showToast("Hubo un error al guardar los cambios.", "error");
+    }
+  };
+
   const handleSolicitar = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedInsumo || !cantidadSugerida) return;
 
     try {
-      // 1. Buscamos el insumo actual para obtener sus datos previos
       const insumoActual = insumos.find(i => i.id_insumos === parseInt(selectedInsumo));
       if (!insumoActual) return;
 
-      // 2. Sumamos la cantidad nueva al stock actual que ya existe en la base de datos
       const nuevaCantidad = parseFloat(insumoActual.cantidad.toString()) + parseFloat(cantidadSugerida);
 
-      // 3. Preparamos el paquete de actualización
       const payload = {
         nombre: insumoActual.nombre,
+        text: undefined,
         cantidad: nuevaCantidad,
         id_proveedor: parseInt(selectedProveedor || insumoActual.id_proveedor.toString())
       };
 
       const res = await fetch(`http://localhost:8000/insumos/${selectedInsumo}`, {
-        method: 'PUT', // Suponiendo que usas PUT para actualizar
+        method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
       });
@@ -112,7 +156,6 @@ export const Inventory = () => {
     i.nombre.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
-  // --- LÓGICA CLAVE: Filtramos los insumos para mostrar solo los del proveedor seleccionado ---
   const insumosDelProveedor = selectedProveedor 
     ? insumos.filter(i => i.id_proveedor === parseInt(selectedProveedor))
     : insumos;
@@ -148,6 +191,7 @@ export const Inventory = () => {
                 <th className="p-4 font-semibold">Insumo</th>
                 <th className="p-4 font-semibold">Cantidad Disponible</th>
                 <th className="p-4 font-semibold">Proveedor</th>
+                <th className="p-4 font-semibold text-center">Acciones</th> {/* 👈 Nueva cabecera */}
               </tr>
             </thead>
             <tbody className="divide-y divide-stone-100 dark:divide-dark-border">
@@ -160,15 +204,27 @@ export const Inventory = () => {
                       {ins.cantidad} unid.
                     </span>
                   </td>
-                  <td className="p-4 flex items-center gap-2 text-stone-600 dark:text-dark-muted">
-                    <Truck size={16} className="text-stone-400" />
-                    {ins.proveedor_nombre}
+                  <td className="p-4 text-stone-600 dark:text-dark-muted">
+                    <div className="flex items-center gap-2">
+                      <Truck size={16} className="text-stone-400" />
+                      {ins.proveedor_nombre}
+                    </div>
+                  </td>
+                  {/* 👈 BOTÓN DE ACCIÓN EDITAR */}
+                  <td className="p-4 text-center">
+                    <button
+                      onClick={() => handleOpenEditModal(ins)}
+                      className="p-2 text-stone-500 dark:text-dark-muted hover:text-bakery-gold dark:hover:text-bakery-gold bg-stone-50 dark:bg-dark-surface hover:bg-stone-100 rounded-lg transition-colors inline-flex items-center"
+                      title="Editar Insumo"
+                    >
+                      <Pencil size={16} />
+                    </button>
                   </td>
                 </tr>
               ))}
               {filteredInsumos.length === 0 && (
                 <tr>
-                  <td colSpan={4} className="p-8 text-center text-stone-500 dark:text-dark-muted">
+                  <td colSpan={5} className="p-8 text-center text-stone-500 dark:text-dark-muted">
                     No se encontraron insumos.
                   </td>
                 </tr>
@@ -178,6 +234,7 @@ export const Inventory = () => {
         </div>
       )}
 
+      {/* MODAL 1: SOLICITAR INSUMOS (REABASTECIMIENTO) */}
       <AnimatePresence>
         {isModalOpen && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4">
@@ -197,8 +254,6 @@ export const Inventory = () => {
               </div>
 
               <form onSubmit={handleSolicitar} className="space-y-5">
-                
-                {/* 1. SELECCIONAR PROVEEDOR */}
                 <div>
                   <label className="block text-sm font-bold text-stone-700 dark:text-dark-muted mb-1">1. Seleccionar Proveedor</label>
                   <select
@@ -214,7 +269,6 @@ export const Inventory = () => {
                   </select>
                 </div>
 
-                {/* 2. SELECCIONAR INSUMO (Dinámico) */}
                 <div>
                   <label className="block text-sm font-bold text-stone-700 dark:text-dark-muted mb-1">2. Producto / Insumo</label>
                   <select
@@ -235,7 +289,6 @@ export const Inventory = () => {
                   </select>
                 </div>
 
-                {/* 3. CANTIDAD */}
                 <div>
                   <label className="block text-sm font-bold text-stone-700 dark:text-dark-muted mb-1">3. Cantidad a Añadir</label>
                   <input
@@ -263,6 +316,87 @@ export const Inventory = () => {
                     className="flex-1 px-4 py-3 bg-bakery-gold text-white font-bold rounded-xl hover:bg-bakery-gold/90 shadow-lg shadow-bakery-gold/20 transition-all"
                   >
                     Enviar Solicitud
+                  </button>
+                </div>
+              </form>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* 👈 MODAL 2: EDITAR INSUMO EXISTENTE (NUEVO) */}
+      <AnimatePresence>
+        {isEditModalOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.95 }}
+              className="bg-white dark:bg-dark-card p-6 rounded-3xl w-full max-w-md shadow-2xl"
+            >
+              <div className="flex justify-between items-center mb-6">
+                <h2 className="text-xl font-bold text-stone-800 dark:text-bakery-wheat flex items-center gap-2">
+                  <Pencil className="text-bakery-gold" size={20} /> Editar Insumo #{editingInsumoId}
+                </h2>
+                <button onClick={() => setIsEditModalOpen(false)} className="text-stone-400 hover:text-stone-600 dark:hover:text-bakery-wheat">
+                  <X size={20} />
+                </button>
+              </div>
+
+              <form onSubmit={handleGuardarEdicion} className="space-y-5">
+                {/* Nombre del insumo */}
+                <div>
+                  <label className="block text-sm font-bold text-stone-700 dark:text-dark-muted mb-1">Nombre del Insumo</label>
+                  <input
+                    type="text"
+                    value={editNombre}
+                    onChange={(e) => setEditNombre(e.target.value)}
+                    className="w-full px-4 py-3 border border-stone-200 dark:border-dark-border rounded-xl focus:ring-2 focus:ring-bakery-gold/20 outline-none text-stone-700 dark:text-bakery-wheat bg-stone-50 dark:bg-dark-surface"
+                    required
+                  />
+                </div>
+
+                {/* Cantidad / Stock directo */}
+                <div>
+                  <label className="block text-sm font-bold text-stone-700 dark:text-dark-muted mb-1">Stock Físico Real</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    value={editCantidad}
+                    onChange={(e) => setEditCantidad(e.target.value)}
+                    className="w-full px-4 py-3 border border-stone-200 dark:border-dark-border rounded-xl focus:ring-2 focus:ring-bakery-gold/20 outline-none text-stone-700 dark:text-bakery-wheat bg-stone-50 dark:bg-dark-surface"
+                    required
+                  />
+                </div>
+
+                {/* Cambiar Proveedor */}
+                <div>
+                  <label className="block text-sm font-bold text-stone-700 dark:text-dark-muted mb-1">Proveedor Asignado</label>
+                  <select
+                    value={editProveedorId}
+                    onChange={(e) => setEditProveedorId(e.target.value)}
+                    className="w-full px-4 py-3 border border-stone-200 dark:border-dark-border rounded-xl focus:ring-2 focus:ring-bakery-gold/20 outline-none text-stone-700 dark:text-bakery-wheat bg-stone-50 dark:bg-dark-surface"
+                    required
+                  >
+                    {proveedores.map(p => (
+                      <option key={p.id_proveedor} value={p.id_proveedor}>{p.nombre}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="pt-4 flex gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setIsEditModalOpen(false)}
+                    className="flex-1 px-4 py-3 border border-stone-200 dark:border-dark-border text-stone-600 dark:text-dark-muted font-bold rounded-xl hover:bg-stone-50 dark:hover:bg-dark-surface transition-colors"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="submit"
+                    className="flex-1 px-4 py-3 bg-bakery-brown text-white font-bold rounded-xl hover:bg-opacity-90 shadow-lg shadow-bakery-brown/20 transition-all"
+                  >
+                    Guardar Cambios
                   </button>
                 </div>
               </form>
